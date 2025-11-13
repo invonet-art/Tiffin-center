@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="hi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Krishna Tifin Center</title>
+<style>
+  :root{--bg:#fafafa;--card:#fff;--muted:#666;--accent:#1976d2}
+  body{font-family:system-ui,-apple-system,Segoe UI,Roboto,"Arial",sans-serif;margin:0;background:var(--bg);color:#111}
+  .wrap{max-width:900px;margin:0 auto;padding:16px}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  h1{font-size:20px;margin:0}
+  .totals-box{display:flex;gap:16px;font-size:14px;background:var(--card);padding:6px 12px;border-radius:8px;box-shadow:0 1px 6px rgba(0,0,0,0.05);}
+  .card{background:var(--card);padding:12px;border-radius:12px;box-shadow:0 1px 6px rgba(0,0,0,0.06);margin-top:12px}
+  form{display:grid;gap:8px}
+  input,select,button{font-size:16px;padding:4px 10px;height:20px;border-radius:8px;border:1px solid #ddd;outline:none}
+  label{font-size:13px;color:var(--muted)}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+  .btn{background:var(--accent);color:#fff;border:none;cursor:pointer;height:32px}
+  .list{margin-top:12px}
+  .cust{padding:10px;border-radius:10px;border:1px solid #eee;margin-bottom:8px}
+  .cust-header{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .muted{color:var(--muted);font-size:13px}
+  .small{font-size:13px}
+  table{width:100%;border-collapse:collapse;margin-top:8px}
+  th,td{padding:8px;text-align:left;border-bottom:1px solid #f1f1f1;font-size:13px}
+  .actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+  .ghost{background:transparent;border:1px solid #ddd;cursor:pointer;height:32px}
+  .danger{background:#d32f2f;color:#fff}
+  @media(max-width:520px){.row{flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🌿 Krishna Tiffin Center</h1>
+    <div class="totals-box">
+      <div><b>Total : </b> ₹<span id="grandTotal">0.00</span></div>
+      <div><b>Balance : </b> ₹<span id="grandBalance">0.00</span></div>
+    </div>
+  </header>
+
+  <!-- Add Customer -->
+  <div class="card">
+    <strong>Add New Customer</strong>
+    <form id="addCustomerForm">
+      <div class="row">
+        <div><label>Name : </label><input id="custName" required placeholder="Customer name" /></div>
+        <div><label>Phoneno : </label><input id="custPhone" placeholder="Phone (optional)" /></div>
+      </div>
+      <div class="row">
+        <div><label>Rate (₹) </label><input id="custRate" type="number" min="0" value="0" required /></div>
+        <div><label>Start Date : </label><input id="custStart" type="date" required /></div>
+      </div>
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="submit" class="btn">Add Customer</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="card list" id="customerListCard">
+    <strong>Customers</strong>
+    <div id="customersContainer"></div>
+  </div>
+</div>
+
+<!-- DAILY ENTRY MODAL -->
+<div id="dailyModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);align-items:center;justify-content:center;z-index:999">
+  <div style="width:95%;max-width:480px" class="card">
+    <strong>Add Tiffin : </strong>
+    <form id="dailyForm">
+      <input type="hidden" id="dailyCustId" />
+      <label>Date & Time </label>
+      <input id="dailyDateTime" readonly />
+      <label>Quantity (No. of Tiffin)</label>
+      <input id="dailyQty" type="number" min="1" value="1" required />
+      <label>Rate per Tiffin (₹)</label>
+      <input id="dailyRate" type="number" min="0" required />
+      <label>Note</label>
+      <input id="dailyNote" />
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="submit" class="btn">Save Entry</button>
+        <button type="button" id="closeDaily" class="ghost">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- PAYMENT ENTRY MODAL -->
+<div id="paymentModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,0.35);align-items:center;justify-content:center;z-index:999">
+  <div style="width:95%;max-width:480px" class="card">
+    <strong>Payment Entry</strong>
+    <form id="paymentForm">
+      <input type="hidden" id="paymentCustId" />
+      <label>Date & Time</label>
+      <input id="paymentDateTime" readonly />
+      <label>Amount Paid (₹)</label>
+      <input id="paymentAmount" type="number" min="0" required />
+      <label>Note</label>
+      <input id="paymentNote" placeholder="optional" />
+      <div style="display:flex;gap:8px;margin-top:8px">
+        <button type="submit" class="btn">Save Payment</button>
+        <button type="button" id="closePayment" class="ghost">Cancel</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'tiffin_customers_v2';
+function uid(p='id'){return p+'_'+Math.random().toString(36).slice(2,9);}
+function loadCustomers(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]}catch{return[]}}
+function saveCustomers(l){localStorage.setItem(STORAGE_KEY,JSON.stringify(l))}
+function formatDateTime(d){const x=new Date(d);return x.toLocaleString();}
+function formatDate(d){const dt=new Date(d);return dt.toLocaleDateString('en-GB',{day:'2-digit',month:'short',year:'numeric'});}
+
+let customers=loadCustomers();
+const customersContainer=document.getElementById('customersContainer');
+const grandTotalEl=document.getElementById('grandTotal');
+const grandBalanceEl=document.getElementById('grandBalance');
+
+function renderCustomers(){
+  customers=loadCustomers();
+  customersContainer.innerHTML='';
+  let grandTotal=0, grandBalance=0;
+  if(customers.length===0){
+    customersContainer.innerHTML='<div class="muted">No customers yet.</div>';
+    grandTotalEl.textContent='0.00';
+    grandBalanceEl.textContent='0.00';
+    return;
+  }
+
+  customers.forEach(c=>{
+    const div=document.createElement('div');div.className='cust';
+    let totalAmt=0, totalPaid=0;
+    const daily=c.dailyEntries||[];
+    daily.forEach(e=>{ totalAmt+=e.qty*e.rate; });
+    const payments=c.payments||[];
+    payments.forEach(p=>{ totalPaid+=p.amount; });
+    const balance=totalAmt-totalPaid;
+
+    grandTotal+=totalAmt;
+    grandBalance+=balance;
+
+    div.innerHTML=`<div class="cust-header"><div><strong>${c.name}</strong><div class="muted small">${c.phone||''}</div><div class="small">Start: ${formatDate(c.startDate)}</div></div><div class="muted small">Rate ₹${c.rate}</div></div>`;
+
+    const act=document.createElement('div');act.className='actions';
+    const dayBtn=document.createElement('button');dayBtn.className='btn';dayBtn.textContent='Add Daily Entry';
+    dayBtn.onclick=()=>openDailyModal(c.id);
+    const payBtn=document.createElement('button');payBtn.className='btn';payBtn.textContent='Add Payment';
+    payBtn.onclick=()=>openPaymentModal(c.id);
+    const del=document.createElement('button');del.className='danger ghost';del.textContent='Delete';
+    del.onclick=()=>{if(confirm('Delete?')){customers=customers.filter(x=>x.id!==c.id);saveCustomers(customers);renderCustomers();}};
+    act.append(dayBtn,payBtn,del);
+    div.appendChild(act);
+
+    if(daily.length){
+      const t=document.createElement('table');
+      t.innerHTML='<thead><tr><th>Date</th><th>Qty</th><th>Rate</th><th>Amount</th><th>Note</th></tr></thead>';
+      const tb=document.createElement('tbody');
+      daily.forEach(e=>{
+        const amt=e.qty*e.rate;
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${formatDateTime(e.datetime)}</td><td>${e.qty}</td><td>₹${e.rate}</td><td>₹${amt}</td><td>${e.note||''}</td>`;
+        tb.appendChild(tr);
+      });
+      t.appendChild(tb);
+      div.appendChild(t);
+    }
+
+    if(payments.length){
+      const ptable=document.createElement('table');
+      ptable.innerHTML='<thead><tr><th>Date</th><th>Paid (₹)</th><th>Note</th></tr></thead>';
+      const pb=document.createElement('tbody');
+      payments.forEach(p=>{
+        const tr=document.createElement('tr');
+        tr.innerHTML=`<td>${formatDateTime(p.datetime)}</td><td>₹${p.amount}</td><td>${p.note||''}</td>`;
+        pb.appendChild(tr);
+      });
+      ptable.appendChild(pb);
+      div.appendChild(ptable);
+    }
+
+    div.insertAdjacentHTML('beforeend',`<div class="muted small" style="margin-top:4px">
+      <b>Total Amount :</b> ₹${totalAmt.toFixed(2)} | 
+      <b>Paid :</b> ₹${totalPaid.toFixed(2)} | 
+      <b>Balance :</b> ₹${balance.toFixed(2)}
+    </div>`);
+
+    customersContainer.appendChild(div);
+  });
+
+  grandTotalEl.textContent=grandTotal.toFixed(2);
+  grandBalanceEl.textContent=grandBalance.toFixed(2);
+}
+
+/* DAILY MODAL */
+const dailyModal=document.getElementById('dailyModal');
+const dailyForm=document.getElementById('dailyForm');
+function openDailyModal(id){
+  document.getElementById('dailyCustId').value=id;
+  document.getElementById('dailyDateTime').value=new Date().toLocaleString();
+  const c=customers.find(x=>x.id===id);
+  document.getElementById('dailyRate').value=c.rate||0;
+  dailyModal.style.display='flex';
+}
+document.getElementById('closeDaily').onclick=()=>dailyModal.style.display='none';
+dailyForm.addEventListener('submit',e=>{
+  e.preventDefault();
+  const id=document.getElementById('dailyCustId').value;
+  const qty=Number(document.getElementById('dailyQty').value||1);
+  const rate=Number(document.getElementById('dailyRate').value||0);
+  const note=document.getElementById('dailyNote').value.trim();
+  const entry={id:uid('d'),datetime:new Date().toISOString(),qty,rate,note};
+  const c=customers.find(x=>x.id===id);
+  if(!c.dailyEntries)c.dailyEntries=[];
+  c.dailyEntries.push(entry);
+  saveCustomers(customers);
+  dailyModal.style.display='none';
+  renderCustomers();
+});
+
+/* PAYMENT MODAL */
+const paymentModal=document.getElementById('paymentModal');
+const paymentForm=document.getElementById('paymentForm');
+function openPaymentModal(id){
+  document.getElementById('paymentCustId').value=id;
+  document.getElementById('paymentDateTime').value=new Date().toLocaleString();
+  document.getElementById('paymentAmount').value='';
+  paymentModal.style.display='flex';
+}
+document.getElementById('closePayment').onclick=()=>paymentModal.style.display='none';
+paymentForm.addEventListener('submit',e=>{
+  e.preventDefault();
+  const id=document.getElementById('paymentCustId').value;
+  const amount=Number(document.getElementById('paymentAmount').value||0);
+  const note=document.getElementById('paymentNote').value.trim();
+  const p={id:uid('p'),datetime:new Date().toISOString(),amount,note};
+  const c=customers.find(x=>x.id===id);
+  if(!c.payments)c.payments=[];
+  c.payments.push(p);
+  saveCustomers(customers);
+  paymentModal.style.display='none';
+  renderCustomers();
+});
+
+/* ADD CUSTOMER */
+document.getElementById('addCustomerForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  const n=document.getElementById('custName').value.trim();
+  const p=document.getElementById('custPhone').value.trim();
+  const r=Number(document.getElementById('custRate').value||0);
+  const s=document.getElementById('custStart').value;
+  const c={id:uid('cust'),name:n,phone:p,rate:r,startDate:s,dailyEntries:[],payments:[]};
+  customers.push(c);saveCustomers(customers);e.target.reset();renderCustomers();
+});
+
+renderCustomers();
+</script>
+</body>
+</html>
